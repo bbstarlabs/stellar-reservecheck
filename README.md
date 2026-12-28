@@ -1,5 +1,7 @@
 # Stellar ReserveCheck
 
+**Live demo:** https://stellar-reservecheck.vercel.app/
+
 A free, read-only tool that explains **why part of your XLM balance is locked** on Stellar, and **when Soroban contract data expires**.
 
 Paste a Stellar account address (`G...`) and ReserveCheck shows:
