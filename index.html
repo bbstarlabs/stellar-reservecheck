@@ -3,93 +3,242 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Stellar ReserveCheck — why is my XLM locked?</title>
+<title>Stellar ReserveCheck — Account Analytics Dashboard</title>
+<meta name="description" content="Free read-only Stellar data analyst dashboard: account reserves, spendable XLM, trustlines, activity charts, payments in/out, CSV export and Soroban contract TTL."/>
 <style>
-  body{font-family:system-ui,sans-serif;background:#0b1020;color:#eef2ff;margin:0;padding:24px}
-  main{max-width:760px;margin:0 auto}
-  h1{font-size:32px;margin-bottom:4px}.sub{color:#aab6d8;margin-top:0}
-  .card{background:#141b33;border:1px solid #26325c;border-radius:16px;padding:20px;margin:18px 0}
-  input,select,button{font-size:16px;padding:12px;border-radius:10px;border:1px solid #33427a}
-  input{flex:1;background:#0b1020;color:#fff;min-width:0}
-  select{background:#0b1020;color:#fff}
-  button{background:#ffd166;color:#201600;font-weight:700;cursor:pointer;border:none}
-  .row{display:flex;gap:10px;flex-wrap:wrap}
-  table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px solid #26325c}
-  td:last-child{text-align:right;font-variant-numeric:tabular-nums}
-  .big{font-size:28px;font-weight:800;color:#ffd166}
-  .warn{color:#ffb3b3}.note{color:#aab6d8;font-size:14px}
+  :root{--bg:#0b1020;--card:#141b33;--line:#26325c;--text:#eef2ff;--muted:#aab6d8;--gold:#ffd166;--green:#3ddc97;--red:#ff7b7b;--blue:#6ea8ff}
+  *{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:24px}
+  main{max-width:1080px;margin:0 auto}h1{font-size:34px;margin:0 0 4px}h2{font-size:20px;margin:0 0 12px}
+  .sub{color:var(--muted);margin-top:0}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin:16px 0}
+  input,select,button{font-size:15px;padding:12px;border-radius:10px;border:1px solid #33427a}
+  input{flex:1;background:var(--bg);color:#fff;min-width:220px}select{background:var(--bg);color:#fff}
+  button{background:var(--gold);color:#201600;font-weight:700;cursor:pointer;border:none}
+  button.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+  .stat{background:#0f1630;border:1px solid var(--line);border-radius:14px;padding:16px}
+  .stat .label{color:var(--muted);font-size:13px}.stat .value{font-size:26px;font-weight:800;margin-top:4px}
+  .gold{color:var(--gold)}.green{color:var(--green)}.red{color:var(--red)}.blue{color:var(--blue)}
+  table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+  td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+  .note{color:var(--muted);font-size:14px}.warn{color:#ffb3b3}
+  .bars{display:flex;align-items:flex-end;gap:6px;height:140px;margin-top:10px}
+  .barwrap{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+  .bar{width:100%;background:linear-gradient(180deg,var(--gold),#b8860b);border-radius:6px 6px 0 0;min-height:3px}
+  .barlabel{font-size:10px;color:var(--muted);transform:rotate(-35deg);white-space:nowrap}
+  .legend{font-size:14px;line-height:1.9}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px}
+  .scroll{overflow-x:auto}code{background:#0f1630;padding:2px 6px;border-radius:6px;word-break:break-all}
+  footer{color:var(--muted);font-size:13px;margin:28px 0}
 </style>
 </head>
 <body>
 <main>
   <h1>Stellar ReserveCheck</h1>
-  <p class="sub">Paste a Stellar account address and see exactly why part of the XLM balance is locked. Read-only — never enter a secret key.</p>
+  <p class="sub">Data analyst dashboard for Stellar accounts and Soroban contracts. Read-only — never enter a secret key.</p>
+
   <div class="card">
     <div class="row">
-      <input id="addr" placeholder="G... account address" autocomplete="off" spellcheck="false"/>
+      <input id="addr" placeholder="G... account address or C... contract ID" autocomplete="off" spellcheck="false"/>
       <select id="net">
-        <option value="https://horizon.stellar.org">Mainnet</option>
-        <option value="https://horizon-testnet.stellar.org">Testnet</option>
+        <option value="mainnet">Mainnet</option>
+        <option value="testnet">Testnet</option>
       </select>
-      <button id="go">Check</button>
+      <button id="go">Analyse</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="addr2" placeholder="Optional: second G... address to compare" autocomplete="off" spellcheck="false"/>
     </div>
     <p id="msg" class="note"></p>
-    <div id="out"></div>
   </div>
-  <p class="note">Minimum balance = (2 + subentries + sponsoring − sponsored) × base reserve. Base reserve is read live from Horizon.</p>
+
+  <div id="out"></div>
+
+  <footer>
+    Minimum balance = (2 + subentries + sponsoring − sponsored) × base reserve, read live from Horizon.
+    Open source by <a href="https://github.com/bbstarlabs/stellar-reservecheck" style="color:var(--gold)">Bbstar Labs</a> — contributions welcome.
+  </footer>
 </main>
+
 <script type="module">
-import { reserveBreakdown, looksLikeAccountAddress } from './src/reserve.js';
+import { reserveBreakdown, looksLikeAccountAddress, looksLikeContractId } from './src/reserve.js';
+import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
+         trustlineRows, operationsToCsv, describeOperation } from './src/analytics.js';
+
 const $ = id => document.getElementById(id);
+const NETS = {
+  mainnet: { horizon:'https://horizon.stellar.org', rpc:'https://soroban-rpc.mainnet.stellar.gateway.fm' },
+  testnet: { horizon:'https://horizon-testnet.stellar.org', rpc:'https://soroban-testnet.stellar.org' },
+};
+const COLORS = ['#ffd166','#3ddc97','#6ea8ff','#ff7b7b','#c792ea','#4dd0e1','#ffb74d','#aed581'];
+const fmt = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:7});
+const short = a => a ? a.slice(0,6)+'…'+a.slice(-4) : '—';
+let lastOps = [], lastBreakdown = null, lastAddr = '';
+
+function download(name, text, type='text/plain') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text],{type}));
+  a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+}
+
+async function fetchAccount(horizon, addr) {
+  const [acctRes, ledgerRes, opsRes] = await Promise.all([
+    fetch(`${horizon}/accounts/${addr}`),
+    fetch(`${horizon}/ledgers?order=desc&limit=1`),
+    fetch(`${horizon}/accounts/${addr}/operations?order=desc&limit=200`),
+  ]);
+  if (acctRes.status === 404) return null;
+  if (!acctRes.ok) throw new Error('Horizon error ' + acctRes.status);
+  const acct = await acctRes.json();
+  const ledger = await ledgerRes.json();
+  const ops = opsRes.ok ? (await opsRes.json())._embedded.records : [];
+  const baseReserve = (ledger._embedded.records[0].base_reserve_in_stroops || 5000000) / 1e7;
+  const native = acct.balances.find(b => b.asset_type === 'native');
+  const breakdown = reserveBreakdown({
+    balance: parseFloat(native.balance), subentries: acct.subentry_count,
+    sponsoring: acct.num_sponsoring, sponsored: acct.num_sponsored,
+    sellingLiabilities: parseFloat(native.selling_liabilities || '0'), baseReserve,
+  });
+  return { acct, ops, breakdown };
+}
+
+function accountHtml(addr, { acct, ops, breakdown:b }) {
+  const pay = nativePaymentsSummary(ops, addr);
+  const types = operationTypeCounts(ops);
+  const days = operationsByDay(ops, 14);
+  const maxDay = Math.max(1, ...days.map(d=>d.count));
+  const trusts = trustlineRows(acct.balances);
+  const totalTypes = Math.max(1, types.reduce((s,t)=>s+t.count,0));
+  let acc = 0;
+  const gradient = types.map((t,i)=>{
+    const start = acc/totalTypes*360; acc += t.count;
+    return `${COLORS[i%COLORS.length]} ${start}deg ${acc/totalTypes*360}deg`;
+  }).join(',');
+  return `
+  <div class="grid">
+    <div class="stat"><div class="label">Spendable XLM</div><div class="value gold">${fmt(b.spendable)}</div></div>
+    <div class="stat"><div class="label">Total balance</div><div class="value">${fmt(b.balance)} XLM</div></div>
+    <div class="stat"><div class="label">Locked (reserve + offers)</div><div class="value red">${fmt(b.locked)} XLM</div></div>
+    <div class="stat"><div class="label">Trustlines</div><div class="value blue">${trusts.length}</div></div>
+    <div class="stat"><div class="label">XLM in (last ${ops.length} ops)</div><div class="value green">+${fmt(pay.incoming)}</div><div class="note">${pay.incomingCount} payments</div></div>
+    <div class="stat"><div class="label">XLM out (last ${ops.length} ops)</div><div class="value red">−${fmt(pay.outgoing)}</div><div class="note">${pay.outgoingCount} payments · net ${fmt(pay.net)}</div></div>
+  </div>
+
+  <div class="card"><h2>Reserve breakdown</h2><div class="scroll"><table>
+    <tr><td>Base reserve (live from Horizon)</td><td>${b.baseReserve} XLM</td></tr>
+    <tr><td>Base units</td><td>2</td></tr>
+    <tr><td>Subentries (trustlines, offers, signers, data)</td><td>${b.subentries}</td></tr>
+    <tr><td>Entries sponsored for others</td><td>${b.sponsoring}</td></tr>
+    <tr><td>Entries sponsored for this account</td><td>−${b.sponsored}</td></tr>
+    <tr><td>Reserve units</td><td>${b.reserveUnits}</td></tr>
+    <tr><td>Minimum balance locked</td><td>${fmt(b.minimumBalance)} XLM</td></tr>
+    <tr><td>Locked in open sell offers</td><td>${fmt(b.sellingLiabilities)} XLM</td></tr>
+    <tr><td><strong>Spendable</strong></td><td><strong>${fmt(b.spendable)} XLM</strong></td></tr>
+  </table></div>
+  <p class="note">Sequence ${acct.sequence} · Home domain ${acct.home_domain || '—'} ·
+  Flags: auth required ${acct.flags.auth_required}, revocable ${acct.flags.auth_revocable}, immutable ${acct.flags.auth_immutable}</p>
+  <div class="row">
+    <button class="ghost" id="csvBtn">Export operations CSV</button>
+    <button class="ghost" id="jsonBtn">Export breakdown JSON</button>
+  </div></div>
+
+  <div class="grid">
+    <div class="card"><h2>Activity — operations per day (14 days)</h2>
+      <div class="bars">${days.map(d=>`<div class="barwrap"><div class="note">${d.count||''}</div><div class="bar" style="height:${Math.max(3,d.count/maxDay*100)}%"></div><div class="barlabel">${d.date.slice(5)}</div></div>`).join('')}</div>
+    </div>
+    <div class="card"><h2>Operation types (last ${ops.length})</h2>
+      <div class="row">
+        <div style="width:130px;height:130px;border-radius:50%;background:conic-gradient(${gradient || '#26325c 0deg 360deg'})"></div>
+        <div class="legend">${types.slice(0,8).map((t,i)=>`<span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>${t.type.replaceAll('_',' ')} — ${t.count}<br>`).join('') || 'No operations found.'}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card"><h2>Trustlines (${trusts.length})</h2><div class="scroll"><table>
+    <tr><th>Asset</th><th>Issuer</th><th>Balance</th><th>Limit</th><th>Liabilities (buy/sell)</th></tr>
+    ${trusts.map(t=>`<tr><td>${t.asset}${t.authorized?'':' (unauthorized)'}</td><td><code>${short(t.issuer)}</code></td><td>${fmt(t.balance)}</td><td>${t.limit===null?'—':fmt(t.limit)}</td><td>${fmt(t.buyingLiabilities)} / ${fmt(t.sellingLiabilities)}</td></tr>`).join('') || '<tr><td colspan="5">No trustlines. Each trustline adds one base reserve ('+b.baseReserve+' XLM) to the minimum balance.</td></tr>'}
+  </table></div></div>
+
+  <div class="card"><h2>Signers & thresholds</h2><div class="scroll"><table>
+    <tr><th>Signer</th><th>Weight</th></tr>
+    ${acct.signers.map(s=>`<tr><td><code>${short(s.key)}</code> (${s.type})</td><td>${s.weight}</td></tr>`).join('')}
+  </table></div>
+  <p class="note">Thresholds — low ${acct.thresholds.low_threshold}, medium ${acct.thresholds.med_threshold}, high ${acct.thresholds.high_threshold}. Each extra signer is a subentry costing one base reserve.</p></div>
+
+  <div class="card"><h2>Recent operations</h2><div class="scroll"><table>
+    <tr><th>When (UTC)</th><th>What happened</th><th>Tx</th></tr>
+    ${ops.slice(0,15).map(op=>`<tr><td>${(op.created_at||'').replace('T',' ').slice(0,16)}</td><td>${describeOperation(op)}</td><td><code>${short(op.transaction_hash||'')}</code></td></tr>`).join('') || '<tr><td colspan="3">No operations found.</td></tr>'}
+  </table></div></div>`;
+}
+
+async function contractHtml(rpcUrl, contractId) {
+  const sdk = await import('https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@13.1.0/+esm');
+  const server = new sdk.rpc.Server(rpcUrl);
+  const entry = await server.getContractData(contractId, sdk.xdr.ScVal.scvLedgerKeyContractInstance());
+  const latest = await server.getLatestLedger();
+  const liveUntil = entry.liveUntilLedgerSeq;
+  const remaining = liveUntil - latest.sequence;
+  const days = remaining * 5 / 86400; // ~5s ledger close, labelled as estimate
+  return `<div class="grid">
+    <div class="stat"><div class="label">Contract instance live until ledger</div><div class="value gold">${fmt(liveUntil)}</div></div>
+    <div class="stat"><div class="label">Current ledger</div><div class="value">${fmt(latest.sequence)}</div></div>
+    <div class="stat"><div class="label">Ledgers remaining</div><div class="value ${remaining < 17280 ? 'red' : 'green'}">${fmt(remaining)}</div></div>
+    <div class="stat"><div class="label">Estimated time left</div><div class="value">${days.toFixed(1)} days</div><div class="note">Estimate at ~5s per ledger</div></div>
+  </div>
+  <div class="card"><h2>Extend this contract's TTL</h2>
+  <p class="note">Run this with the Stellar CLI (you sign it yourself — ReserveCheck never signs):</p>
+  <code>stellar contract extend --id ${contractId} --ledgers-to-extend 100000 --source-account YOUR_ACCOUNT --network ${$('net').value}</code>
+  <p class="note">If TTL reaches zero the entry is archived and must be restored before use. Extending early is cheaper than restoring.</p></div>`;
+}
+
 $('go').onclick = async () => {
-  const addr = $('addr').value.trim(), base = $('net').value;
+  const addr = $('addr').value.trim(), addr2 = $('addr2').value.trim();
+  const net = NETS[$('net').value];
   $('out').innerHTML = '';
-  if (!looksLikeAccountAddress(addr)) {
-    $('msg').innerHTML = '<span class="warn">That does not look like a Stellar account address (G... , 56 characters). Never paste a secret key (S...).</span>';
-    return;
-  }
-  $('msg').textContent = 'Reading public ledger data…';
   try {
-    const [acctRes, ledgerRes] = await Promise.all([
-      fetch(`${base}/accounts/${addr}`),
-      fetch(`${base}/ledgers?order=desc&limit=1`)
-    ]);
-    if (acctRes.status === 404) { $('msg').textContent = 'Account not found on this network. It may not be funded yet, or try the other network.'; return; }
-    if (!acctRes.ok) throw new Error('Horizon error ' + acctRes.status);
-    const acct = await acctRes.json();
-    const ledger = await ledgerRes.json();
-    const baseReserve = (ledger._embedded.records[0].base_reserve_in_stroops || 5000000) / 1e7;
-    const native = acct.balances.find(b => b.asset_type === 'native');
-    const b = reserveBreakdown({
-      balance: parseFloat(native.balance),
-      subentries: acct.subentry_count,
-      sponsoring: acct.num_sponsoring,
-      sponsored: acct.num_sponsored,
-      sellingLiabilities: parseFloat(native.selling_liabilities || '0'),
-      baseReserve
-    });
-    const trustlines = acct.balances.filter(x => x.asset_type !== 'native').length;
+    if (looksLikeContractId(addr)) {
+      $('msg').textContent = 'Reading Soroban RPC…';
+      $('out').innerHTML = await contractHtml(net.rpc, addr);
+      $('msg').textContent = '';
+      return;
+    }
+    if (!looksLikeAccountAddress(addr)) {
+      $('msg').innerHTML = '<span class="warn">Enter a Stellar account address (G..., 56 characters) or contract ID (C...). Never paste a secret key (S...).</span>';
+      return;
+    }
+    $('msg').textContent = 'Reading public ledger data…';
+    const data = await fetchAccount(net.horizon, addr);
+    if (!data) { $('msg').textContent = 'Account not found on this network. It may not be funded yet, or try the other network.'; return; }
+    lastOps = data.ops; lastBreakdown = data.breakdown; lastAddr = addr;
+    let html = accountHtml(addr, data);
+    if (addr2 && looksLikeAccountAddress(addr2)) {
+      const data2 = await fetchAccount(net.horizon, addr2);
+      if (data2) {
+        const a = data.breakdown, c = data2.breakdown;
+        html += `<div class="card"><h2>Compare accounts</h2><div class="scroll"><table>
+          <tr><th></th><th>${short(addr)}</th><th>${short(addr2)}</th></tr>
+          <tr><td>Total balance</td><td>${fmt(a.balance)} XLM</td><td>${fmt(c.balance)} XLM</td></tr>
+          <tr><td>Spendable</td><td>${fmt(a.spendable)} XLM</td><td>${fmt(c.spendable)} XLM</td></tr>
+          <tr><td>Locked</td><td>${fmt(a.locked)} XLM</td><td>${fmt(c.locked)} XLM</td></tr>
+          <tr><td>Subentries</td><td>${a.subentries}</td><td>${c.subentries}</td></tr>
+        </table></div></div>`;
+      }
+    }
+    $('out').innerHTML = html;
     $('msg').textContent = '';
-    $('out').innerHTML = `
-      <p>Spendable now<br><span class="big">${b.spendable.toFixed(7)} XLM</span></p>
-      <table>
-        <tr><td>Total balance</td><td>${b.balance.toFixed(7)} XLM</td></tr>
-        <tr><td>Base reserve (live)</td><td>${b.baseReserve} XLM</td></tr>
-        <tr><td>Base units</td><td>2</td></tr>
-        <tr><td>Subentries (trustlines ${trustlines}, offers, signers, data)</td><td>${b.subentries}</td></tr>
-        <tr><td>Entries you sponsor for others</td><td>${b.sponsoring}</td></tr>
-        <tr><td>Entries sponsored for you</td><td>−${b.sponsored}</td></tr>
-        <tr><td>Reserve units</td><td>${b.reserveUnits}</td></tr>
-        <tr><td>Minimum balance locked</td><td>${b.minimumBalance.toFixed(7)} XLM</td></tr>
-        <tr><td>Locked in open sell offers</td><td>${b.sellingLiabilities.toFixed(7)} XLM</td></tr>
-        <tr><td><strong>Spendable</strong></td><td><strong>${b.spendable.toFixed(7)} XLM</strong></td></tr>
-      </table>
-      <p class="note">Sequence: ${acct.sequence} · Home domain: ${acct.home_domain || '—'} ·
-      Flags: auth required ${acct.flags.auth_required}, auth revocable ${acct.flags.auth_revocable}, auth immutable ${acct.flags.auth_immutable}</p>`;
+    const csvBtn = $('csvBtn'), jsonBtn = $('jsonBtn');
+    if (csvBtn) csvBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-operations.csv`, operationsToCsv(lastOps), 'text/csv');
+    if (jsonBtn) jsonBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-breakdown.json`, JSON.stringify({account:lastAddr, breakdown:lastBreakdown}, null, 2), 'application/json');
   } catch (e) {
-    $('msg').innerHTML = '<span class="warn">Could not read that account right now. Check the address and network, then try again.</span>';
+    $('msg').innerHTML = '<span class="warn">Could not read that right now. Check the address and network, then try again.</span>';
   }
 };
+
+// Shareable links: ?account=G...&network=testnet
+const params = new URLSearchParams(location.search);
+if (params.get('account')) { $('addr').value = params.get('account'); }
+if (params.get('network') === 'testnet') { $('net').value = 'testnet'; }
+if (params.get('account')) { $('go').click(); }
 </script>
 </body>
 </html>

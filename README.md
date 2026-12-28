@@ -11,7 +11,19 @@ Paste a Stellar account address (`G...`) and ReserveCheck shows:
 - Account flags, sequence number and home domain
 - Mainnet and testnet support
 
-Paste a Soroban contract ID (`C...`) and ReserveCheck shows its ledger-entry TTL (time to live), estimated days remaining, and how to extend it. *(TTL checker: in progress, see roadmap.)*
+Paste a Soroban contract ID (`C...`) and ReserveCheck shows its ledger-entry TTL (time to live), estimated days remaining, and the exact Stellar CLI command to extend it.
+
+## Data analyst dashboard
+
+- Activity chart: operations per day (14 days)
+- Operation-type breakdown
+- Native XLM payments in vs. out, with net flow
+- Trustlines table with balances, limits and liabilities
+- Signers and thresholds explainer
+- Recent operations in plain English
+- Compare two accounts side by side
+- Export operations as CSV and the reserve breakdown as JSON
+- Shareable links: `?account=G...&network=testnet`
 
 ## Safety
 
