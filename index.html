@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Stellar ReserveCheck — why is my XLM locked?</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0b1020;color:#eef2ff;margin:0;padding:24px}
+  main{max-width:760px;margin:0 auto}
+  h1{font-size:32px;margin-bottom:4px}.sub{color:#aab6d8;margin-top:0}
+  .card{background:#141b33;border:1px solid #26325c;border-radius:16px;padding:20px;margin:18px 0}
+  input,select,button{font-size:16px;padding:12px;border-radius:10px;border:1px solid #33427a}
+  input{flex:1;background:#0b1020;color:#fff;min-width:0}
+  select{background:#0b1020;color:#fff}
+  button{background:#ffd166;color:#201600;font-weight:700;cursor:pointer;border:none}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px solid #26325c}
+  td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+  .big{font-size:28px;font-weight:800;color:#ffd166}
+  .warn{color:#ffb3b3}.note{color:#aab6d8;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Stellar ReserveCheck</h1>
+  <p class="sub">Paste a Stellar account address and see exactly why part of the XLM balance is locked. Read-only — never enter a secret key.</p>
+  <div class="card">
+    <div class="row">
+      <input id="addr" placeholder="G... account address" autocomplete="off" spellcheck="false"/>
+      <select id="net">
+        <option value="https://horizon.stellar.org">Mainnet</option>
+        <option value="https://horizon-testnet.stellar.org">Testnet</option>
+      </select>
+      <button id="go">Check</button>
+    </div>
+    <p id="msg" class="note"></p>
+    <div id="out"></div>
+  </div>
+  <p class="note">Minimum balance = (2 + subentries + sponsoring − sponsored) × base reserve. Base reserve is read live from Horizon.</p>
+</main>
+<script type="module">
+import { reserveBreakdown, looksLikeAccountAddress } from './src/reserve.js';
+const $ = id => document.getElementById(id);
+$('go').onclick = async () => {
+  const addr = $('addr').value.trim(), base = $('net').value;
+  $('out').innerHTML = '';
+  if (!looksLikeAccountAddress(addr)) {
+    $('msg').innerHTML = '<span class="warn">That does not look like a Stellar account address (G... , 56 characters). Never paste a secret key (S...).</span>';
+    return;
+  }
+  $('msg').textContent = 'Reading public ledger data…';
+  try {
+    const [acctRes, ledgerRes] = await Promise.all([
+      fetch(`${base}/accounts/${addr}`),
+      fetch(`${base}/ledgers?order=desc&limit=1`)
+    ]);
+    if (acctRes.status === 404) { $('msg').textContent = 'Account not found on this network. It may not be funded yet, or try the other network.'; return; }
+    if (!acctRes.ok) throw new Error('Horizon error ' + acctRes.status);
+    const acct = await acctRes.json();
+    const ledger = await ledgerRes.json();
+    const baseReserve = (ledger._embedded.records[0].base_reserve_in_stroops || 5000000) / 1e7;
+    const native = acct.balances.find(b => b.asset_type === 'native');
+    const b = reserveBreakdown({
+      balance: parseFloat(native.balance),
+      subentries: acct.subentry_count,
+      sponsoring: acct.num_sponsoring,
+      sponsored: acct.num_sponsored,
+      sellingLiabilities: parseFloat(native.selling_liabilities || '0'),
+      baseReserve
+    });
+    const trustlines = acct.balances.filter(x => x.asset_type !== 'native').length;
+    $('msg').textContent = '';
+    $('out').innerHTML = `
+      <p>Spendable now<br><span class="big">${b.spendable.toFixed(7)} XLM</span></p>
+      <table>
+        <tr><td>Total balance</td><td>${b.balance.toFixed(7)} XLM</td></tr>
+        <tr><td>Base reserve (live)</td><td>${b.baseReserve} XLM</td></tr>
+        <tr><td>Base units</td><td>2</td></tr>
+        <tr><td>Subentries (trustlines ${trustlines}, offers, signers, data)</td><td>${b.subentries}</td></tr>
+        <tr><td>Entries you sponsor for others</td><td>${b.sponsoring}</td></tr>
+        <tr><td>Entries sponsored for you</td><td>−${b.sponsored}</td></tr>
+        <tr><td>Reserve units</td><td>${b.reserveUnits}</td></tr>
+        <tr><td>Minimum balance locked</td><td>${b.minimumBalance.toFixed(7)} XLM</td></tr>
+        <tr><td>Locked in open sell offers</td><td>${b.sellingLiabilities.toFixed(7)} XLM</td></tr>
+        <tr><td><strong>Spendable</strong></td><td><strong>${b.spendable.toFixed(7)} XLM</strong></td></tr>
+      </table>
+      <p class="note">Sequence: ${acct.sequence} · Home domain: ${acct.home_domain || '—'} ·
+      Flags: auth required ${acct.flags.auth_required}, auth revocable ${acct.flags.auth_revocable}, auth immutable ${acct.flags.auth_immutable}</p>`;
+  } catch (e) {
+    $('msg').innerHTML = '<span class="warn">Could not read that account right now. Check the address and network, then try again.</span>';
+  }
+};
+</script>
+</body>
+</html>

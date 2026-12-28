@@ -1,0 +1,1 @@
+{"description":"Free read-only tool that explains Stellar account reserves and Soroban contract TTL","license":"MIT","name":"stellar-reservecheck","private":true,"scripts":{"test":"node --test"},"type":"module","version":"0.1.0"}
