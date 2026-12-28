@@ -38,7 +38,7 @@
 
   <div class="card">
     <div class="row">
-      <input id="addr" placeholder="G... account address or C... contract ID" autocomplete="off" spellcheck="false"/>
+      <input id="addr" placeholder="G... account, C... contract, tx hash, or CODE:G... asset" autocomplete="off" spellcheck="false"/>
       <select id="net">
         <option value="mainnet">Mainnet</option>
         <option value="testnet">Testnet</option>
@@ -191,6 +191,49 @@ async function contractHtml(rpcUrl, contractId) {
   <p class="note">If TTL reaches zero the entry is archived and must be restored before use. Extending early is cheaper than restoring.</p></div>`;
 }
 
+async function txHtml(horizon, hash) {
+  const [txRes, opsRes] = await Promise.all([
+    fetch(`${horizon}/transactions/${hash}`),
+    fetch(`${horizon}/transactions/${hash}/operations?limit=100`),
+  ]);
+  if (txRes.status === 404) return null;
+  if (!txRes.ok) throw new Error('Horizon error ' + txRes.status);
+  const tx = await txRes.json();
+  const ops = opsRes.ok ? (await opsRes.json())._embedded.records : [];
+  return `<div class="grid">
+    <div class="stat"><div class="label">Status</div><div class="value ${tx.successful?'green':'red'}">${tx.successful?'Successful':'Failed'}</div></div>
+    <div class="stat"><div class="label">Fee paid</div><div class="value">${fmt(tx.fee_charged/1e7)} XLM</div></div>
+    <div class="stat"><div class="label">Ledger</div><div class="value">${fmt(tx.ledger)}</div></div>
+    <div class="stat"><div class="label">Operations</div><div class="value blue">${tx.operation_count}</div></div>
+  </div>
+  <div class="card"><h2>Transaction</h2>
+  <p class="note">Hash <code>${tx.hash}</code><br>Source <code>${short(tx.source_account)}</code> ·
+  ${tx.created_at.replace('T',' ').slice(0,19)} UTC · Memo: ${tx.memo || '—'} (${tx.memo_type})</p>
+  <div class="scroll"><table><tr><th>#</th><th>What happened</th><th>Source</th></tr>
+  ${ops.map((op,i)=>`<tr><td>${i+1}</td><td>${describeOperation(op)}</td><td><code>${short(op.source_account)}</code></td></tr>`).join('')}
+  </table></div></div>`;
+}
+
+async function assetHtml(horizon, code, issuer) {
+  const res = await fetch(`${horizon}/assets?asset_code=${encodeURIComponent(code)}&asset_issuer=${issuer}`);
+  if (!res.ok) throw new Error('Horizon error ' + res.status);
+  const records = (await res.json())._embedded.records;
+  if (!records.length) return null;
+  const a = records[0];
+  const bal = a.balances || {};
+  return `<div class="grid">
+    <div class="stat"><div class="label">Asset</div><div class="value gold">${a.asset_code}</div><div class="note">Issuer ${short(a.asset_issuer)}</div></div>
+    <div class="stat"><div class="label">Accounts holding</div><div class="value">${fmt(a.accounts?.authorized ?? '—')}</div></div>
+    <div class="stat"><div class="label">Total issued (authorized)</div><div class="value">${fmt(parseFloat(bal.authorized||'0'))}</div></div>
+    <div class="stat"><div class="label">Claimable balances</div><div class="value blue">${fmt(a.claimable_balances_amount ? parseFloat(a.claimable_balances_amount) : 0)}</div></div>
+  </div>
+  <div class="card"><h2>Issuer flags</h2><p class="note">
+  Auth required: ${a.flags.auth_required} · Auth revocable: ${a.flags.auth_revocable} ·
+  Auth immutable: ${a.flags.auth_immutable} · Auth clawback: ${a.flags.auth_clawback_enabled ?? '—'}<br>
+  Liquidity pools: ${fmt(a.liquidity_pools_amount ? parseFloat(a.liquidity_pools_amount) : 0)} ${a.asset_code} in pools.
+  Analyse the issuer account itself by pasting <code>${a.asset_issuer}</code>.</p></div>`;
+}
+
 $('go').onclick = async () => {
   const addr = $('addr').value.trim(), addr2 = $('addr2').value.trim();
   const net = NETS[$('net').value];
@@ -202,8 +245,23 @@ $('go').onclick = async () => {
       $('msg').textContent = '';
       return;
     }
+    if (/^[0-9a-fA-F]{64}$/.test(addr)) {
+      $('msg').textContent = 'Reading transaction…';
+      const html = await txHtml(net.horizon, addr.toLowerCase());
+      $('out').innerHTML = html || '';
+      $('msg').textContent = html ? '' : 'Transaction not found on this network.';
+      return;
+    }
+    const assetMatch = addr.match(/^([A-Za-z0-9]{1,12}):(G[A-Z2-7]{55})$/);
+    if (assetMatch) {
+      $('msg').textContent = 'Reading asset…';
+      const html = await assetHtml(net.horizon, assetMatch[1], assetMatch[2]);
+      $('out').innerHTML = html || '';
+      $('msg').textContent = html ? '' : 'Asset not found on this network.';
+      return;
+    }
     if (!looksLikeAccountAddress(addr)) {
-      $('msg').innerHTML = '<span class="warn">Enter a Stellar account address (G..., 56 characters) or contract ID (C...). Never paste a secret key (S...).</span>';
+      $('msg').innerHTML = '<span class="warn">Enter a G... account, C... contract, transaction hash, or CODE:G... asset. Never paste a secret key (S...).</span>';
       return;
     }
     $('msg').textContent = 'Reading public ledger data…';

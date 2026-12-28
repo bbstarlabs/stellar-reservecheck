@@ -26,6 +26,14 @@ Paste a Soroban contract ID (`C...`) and ReserveCheck shows its ledger-entry TTL
 - Compare two accounts side by side
 - Export operations as CSV and the reserve breakdown as JSON
 - Shareable links: `?account=G...&network=testnet`
+- Transaction view: paste a transaction hash for fee, status and plain-English operations
+- Asset view: paste `CODE:G...issuer` for supply, holders and issuer flags
+
+## Public API
+
+`GET https://stellar-reservecheck.vercel.app/api/summary?account=G...&network=mainnet`
+returns JSON: balance, base reserve, subentries, minimum balance, locked in sell
+offers, spendable XLM, trustline count. CORS-enabled, read-only.
 
 ## Safety
 
