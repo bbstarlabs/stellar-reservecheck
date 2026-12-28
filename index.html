@@ -136,7 +136,16 @@ function accountHtml(addr, { acct, ops, breakdown:b }) {
     <tr><td><strong>Spendable</strong></td><td><strong>${fmt(b.spendable)} XLM</strong></td></tr>
   </table></div>
   <p class="note">Sequence ${acct.sequence} · Home domain ${acct.home_domain || '—'} ·
-  Flags: auth required ${acct.flags.auth_required}, revocable ${acct.flags.auth_revocable}, immutable ${acct.flags.auth_immutable}</p>
+  Flags: <br>
+  • <strong>Auth required</strong>: ${acct.flags.auth_required
+  ? 'Yes — this account must approve trustlines before others can hold its assets'
+  : 'No — anyone can create a trustline to its assets'}<br>
+  • <strong>Auth revocable</strong>: ${acct.flags.auth_revocable
+  ? 'Yes — this account can freeze or revoke existing trustlines'
+  : 'No — once a trustline is authorized it cannot be revoked'}<br>
+  • <strong>Auth immutable</strong>: ${acct.flags.auth_immutable
+  ? 'Yes — the authorization flags above can never be changed'
+  : 'No — the authorization flags can still be changed'}</p>
   <div class="row">
     <button class="ghost" id="csvBtn">Export operations CSV</button>
     <button class="ghost" id="jsonBtn">Export breakdown JSON</button>
