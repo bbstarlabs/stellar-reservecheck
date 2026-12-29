@@ -6,17 +6,18 @@
 <title>Stellar ReserveCheck — Account Analytics Dashboard</title>
 <meta name="description" content="Free read-only Stellar data analyst dashboard: account reserves, spendable XLM, trustlines, activity charts, payments in/out, CSV export and Soroban contract TTL."/>
 <style>
-  :root{--bg:#0b1020;--card:#141b33;--line:#26325c;--text:#eef2ff;--muted:#aab6d8;--gold:#ffd166;--green:#3ddc97;--red:#ff7b7b;--blue:#6ea8ff}
+  :root{--bg:#0b1020;--card:#141b33;--line:#26325c;--text:#eef2ff;--muted:#aab6d8;--gold:#ffd166;--green:#3ddc97;--red:#ff7b7b;--blue:#6ea8ff;--surface:#0f1630;--input-border:#33427a;--btn-text:#201600;--empty-donut:#26325c}
+  :root[data-theme="light"]{--bg:#f4f7fb;--card:#ffffff;--line:#d5deef;--text:#131c31;--muted:#4d5c7c;--gold:#9c6b00;--green:#0b7a4b;--red:#b42318;--blue:#1d4ed8;--surface:#eef3fb;--input-border:#b9c7e2;--btn-text:#ffffff;--empty-donut:#d5deef}
   *{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:24px}
   main{max-width:1080px;margin:0 auto}h1{font-size:34px;margin:0 0 4px}h2{font-size:20px;margin:0 0 12px}
   .sub{color:var(--muted);margin-top:0}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin:16px 0}
-  input,select,button{font-size:15px;padding:12px;border-radius:10px;border:1px solid #33427a}
-  input{flex:1;background:var(--bg);color:#fff;min-width:220px}select{background:var(--bg);color:#fff}
-  button{background:var(--gold);color:#201600;font-weight:700;cursor:pointer;border:none}
+  input,select,button{font-size:15px;padding:12px;border-radius:10px;border:1px solid var(--input-border)}
+  input{flex:1;background:var(--bg);color:var(--text);min-width:220px}select{background:var(--bg);color:var(--text)}
+  button{background:var(--gold);color:var(--btn-text);font-weight:700;cursor:pointer;border:none}
   button.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
   .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
-  .stat{background:#0f1630;border:1px solid var(--line);border-radius:14px;padding:16px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
   .stat .label{color:var(--muted);font-size:13px}.stat .value{font-size:26px;font-weight:800;margin-top:4px}
   .gold{color:var(--gold)}.green{color:var(--green)}.red{color:var(--red)}.blue{color:var(--blue)}
   table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
@@ -27,13 +28,13 @@
   .bar{width:100%;background:linear-gradient(180deg,var(--gold),#b8860b);border-radius:6px 6px 0 0;min-height:3px}
   .barlabel{font-size:10px;color:var(--muted);transform:rotate(-35deg);white-space:nowrap}
   .legend{font-size:14px;line-height:1.9}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px}
-  .scroll{overflow-x:auto}code{background:#0f1630;padding:2px 6px;border-radius:6px;word-break:break-all}
+  .scroll{overflow-x:auto}code{background:var(--surface);padding:2px 6px;border-radius:6px;word-break:break-all}
   footer{color:var(--muted);font-size:13px;margin:28px 0}
 </style>
 </head>
 <body>
 <main>
-  <h1>Stellar ReserveCheck</h1>
+  <div class="row" style="justify-content:space-between"><h1>Stellar ReserveCheck</h1><button class="ghost" id="themeBtn" type="button">Light mode</button></div>
   <p class="sub">Data analyst dashboard for Stellar accounts and Soroban contracts. Read-only — never enter a secret key.</p>
 
   <div class="card">
@@ -61,6 +62,7 @@
 
 <script type="module">
 import { reserveBreakdown, looksLikeAccountAddress, looksLikeContractId } from './src/reserve.js';
+import { resolveInitialTheme, toggleTheme, saveTheme } from './src/theme.js';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
          trustlineRows, operationsToCsv, describeOperation } from './src/analytics.js';
 
@@ -69,7 +71,19 @@ const NETS = {
   mainnet: { horizon:'https://horizon.stellar.org', rpc:'https://soroban-rpc.mainnet.stellar.gateway.fm' },
   testnet: { horizon:'https://horizon-testnet.stellar.org', rpc:'https://soroban-testnet.stellar.org' },
 };
-const COLORS = ['#ffd166','#3ddc97','#6ea8ff','#ff7b7b','#c792ea','#4dd0e1','#ffb74d','#aed581'];
+
+const COLORS_DARK = ['#ffd166','#3ddc97','#6ea8ff','#ff7b7b','#c792ea','#4dd0e1','#ffb74d','#aed581'];
+const COLORS_LIGHT = ['#9c6b00','#0b7a4b','#1d4ed8','#b42318','#7c3aed','#0e7490','#c2410c','#3f6212'];
+let currentTheme = resolveInitialTheme(window.localStorage, window.matchMedia?.('(prefers-color-scheme: light)')?.matches);
+function applyTheme(t) {
+  currentTheme = t;
+  document.documentElement.setAttribute('data-theme', t);
+  if ($('themeBtn')) $('themeBtn').textContent = t === 'light' ? 'Dark mode' : 'Light mode';
+}
+applyTheme(currentTheme);
+if ($('themeBtn')) $('themeBtn').onclick = () => applyTheme(saveTheme(window.localStorage, toggleTheme(currentTheme)));
+
+const COLORS = currentTheme === 'light' ? COLORS_LIGHT : COLORS_DARK;
 const fmt = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:7});
 const short = a => a ? a.slice(0,6)+'…'+a.slice(-4) : '—';
 let lastOps = [], lastBreakdown = null, lastAddr = '';
@@ -157,7 +171,7 @@ function accountHtml(addr, { acct, ops, breakdown:b }) {
     </div>
     <div class="card"><h2>Operation types (last ${ops.length})</h2>
       <div class="row">
-        <div style="width:130px;height:130px;border-radius:50%;background:conic-gradient(${gradient || '#26325c 0deg 360deg'})"></div>
+        <div style="width:130px;height:130px;border-radius:50%;background:conic-gradient(${gradient || 'var(--empty-donut) 0deg 360deg'})"></div>
         <div class="legend">${types.slice(0,8).map((t,i)=>`<span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>${t.type.replaceAll('_',' ')} — ${t.count}<br>`).join('') || 'No operations found.'}</div>
       </div>
     </div>
