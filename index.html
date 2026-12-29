@@ -61,6 +61,7 @@
 
 <script type="module">
 import { reserveBreakdown, looksLikeAccountAddress, looksLikeContractId } from './src/reserve.js';
+import { fetchWithBackoff, RateLimitError, ResponseCache } from './src/client.js';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
          trustlineRows, operationsToCsv, describeOperation } from './src/analytics.js';
 
@@ -71,6 +72,7 @@ const NETS = {
 };
 const COLORS = ['#ffd166','#3ddc97','#6ea8ff','#ff7b7b','#c792ea','#4dd0e1','#ffb74d','#aed581'];
 const fmt = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:7});
+const accountCache = new ResponseCache(30_000);
 const short = a => a ? a.slice(0,6)+'…'+a.slice(-4) : '—';
 let lastOps = [], lastBreakdown = null, lastAddr = '';
 
@@ -297,7 +299,8 @@ $('go').onclick = async () => {
     if (csvBtn) csvBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-operations.csv`, operationsToCsv(lastOps), 'text/csv');
     if (jsonBtn) jsonBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-breakdown.json`, JSON.stringify({account:lastAddr, breakdown:lastBreakdown}, null, 2), 'application/json');
   } catch (e) {
-    $('msg').innerHTML = '<span class="warn">Could not read that right now. Check the address and network, then try again.</span>';
+    const text = e instanceof RateLimitError ? e.message : 'Could not read that right now. Check the address and network, then try again.';
+    $('msg').innerHTML = `<span class="warn">${text}</span>`;
   }
 };
 

@@ -80,3 +80,8 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first,
 ## Licence
 
 MIT — see [LICENSE](LICENSE).
+
+
+## Rate-limit handling & caching
+
+Horizon account requests retry HTTP `429` with exponential backoff (`Retry-After` honoured when present) and cache responses in memory for 30 seconds (`ResponseCache` TTL expiry; switching networks or clearing the key invalidates cached entries).
