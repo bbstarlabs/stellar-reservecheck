@@ -51,6 +51,17 @@
     <p id="msg" class="note"></p>
   </div>
 
+  <div class="card" id="watchlistCard">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Watchlist (local browser only)</h2>
+      <div class="row">
+        <input id="wlLabel" placeholder="Optional label (e.g. Treasury)" style="min-width:160px;padding:8px" autocomplete="off"/>
+        <button class="ghost" id="wlSaveBtn">Save current G... account</button>
+      </div>
+    </div>
+    <div id="wlList" class="note">No saved accounts yet.</div>
+  </div>
+
   <div id="out"></div>
 
   <footer>
@@ -61,6 +72,7 @@
 
 <script type="module">
 import { reserveBreakdown, looksLikeAccountAddress, looksLikeContractId } from './src/reserve.js';
+import { loadWatchlist, saveWatchlistEntry, removeWatchlistEntry } from './src/watchlist.js';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
          trustlineRows, operationsToCsv, describeOperation } from './src/analytics.js';
 
@@ -300,6 +312,54 @@ $('go').onclick = async () => {
     $('msg').innerHTML = '<span class="warn">Could not read that right now. Check the address and network, then try again.</span>';
   }
 };
+
+
+function renderWatchlist() {
+  const box = $('wlList');
+  if (!box) return;
+  const items = loadWatchlist(window.localStorage);
+  if (!items.length) {
+    box.textContent = 'No saved accounts yet.';
+    return;
+  }
+  box.innerHTML = '';
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.marginTop = '6px';
+    const recheck = document.createElement('button');
+    recheck.className = 'ghost';
+    recheck.textContent = `${item.label ? item.label + ' — ' : ''}${short(item.address)} (${item.network})`;
+    recheck.onclick = () => {
+      $('addr').value = item.address;
+      $('net').value = item.network;
+      $('go').click();
+    };
+    const del = document.createElement('button');
+    del.className = 'ghost';
+    del.textContent = 'Remove';
+    del.onclick = () => {
+      removeWatchlistEntry(window.localStorage, item);
+      renderWatchlist();
+    };
+    row.append(recheck, del);
+    box.append(row);
+  }
+}
+
+$('wlSaveBtn').onclick = () => {
+  const addr = $('addr').value.trim();
+  const label = $('wlLabel').value.trim();
+  const network = $('net').value;
+  try {
+    saveWatchlistEntry(window.localStorage, { address: addr, label, network });
+    $('wlLabel').value = '';
+    renderWatchlist();
+  } catch (e) {
+    $('msg').innerHTML = `<span class="warn">${e.message}</span>`;
+  }
+};
+renderWatchlist();
 
 // Shareable links: ?account=G...&network=testnet
 const params = new URLSearchParams(location.search);
