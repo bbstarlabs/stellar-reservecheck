@@ -62,7 +62,7 @@
 <script type="module">
 import { reserveBreakdown, looksLikeAccountAddress, looksLikeContractId } from './src/reserve.js';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
-         trustlineRows, operationsToCsv, describeOperation } from './src/analytics.js';
+         trustlineRows, operationsToCsv, filterOperationsByDays, describeOperation } from './src/analytics.js';
 
 const $ = id => document.getElementById(id);
 const NETS = {
@@ -72,7 +72,7 @@ const NETS = {
 const COLORS = ['#ffd166','#3ddc97','#6ea8ff','#ff7b7b','#c792ea','#4dd0e1','#ffb74d','#aed581'];
 const fmt = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:7});
 const short = a => a ? a.slice(0,6)+'…'+a.slice(-4) : '—';
-let lastOps = [], lastBreakdown = null, lastAddr = '';
+let lastOps = [], lastBreakdown = null, lastAcct = null, lastData = null, lastAddr = '', activityDays = 14;
 
 function download(name, text, type='text/plain') {
   const a = document.createElement('a');
@@ -152,10 +152,17 @@ function accountHtml(addr, { acct, ops, breakdown:b }) {
   </div></div>
 
   <div class="grid">
-    <div class="card"><h2>Activity — operations per day (14 days)</h2>
+    <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Activity — operations per day (${activityDays} days)</h2>
+      <select id="daysRange" style="padding:6px 10px">
+        <option value="7" ${activityDays===7?'selected':''}>7 days</option>
+        <option value="14" ${activityDays===14?'selected':''}>14 days</option>
+        <option value="30" ${activityDays===30?'selected':''}>30 days</option>
+        <option value="90" ${activityDays===90?'selected':''}>90 days</option>
+      </select></div>
       <div class="bars">${days.map(d=>`<div class="barwrap"><div class="note">${d.count||''}</div><div class="bar" style="height:${Math.max(3,d.count/maxDay*100)}%"></div><div class="barlabel">${d.date.slice(5)}</div></div>`).join('')}</div>
     </div>
-    <div class="card"><h2>Operation types (last ${ops.length})</h2>
+    <div class="card"><h2>Operation types (${scopedOps.length} in window)</h2>
       <div class="row">
         <div style="width:130px;height:130px;border-radius:50%;background:conic-gradient(${gradient || '#26325c 0deg 360deg'})"></div>
         <div class="legend">${types.slice(0,8).map((t,i)=>`<span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>${t.type.replaceAll('_',' ')} — ${t.count}<br>`).join('') || 'No operations found.'}</div>
@@ -296,6 +303,7 @@ $('go').onclick = async () => {
     const csvBtn = $('csvBtn'), jsonBtn = $('jsonBtn');
     if (csvBtn) csvBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-operations.csv`, operationsToCsv(lastOps), 'text/csv');
     if (jsonBtn) jsonBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-breakdown.json`, JSON.stringify({account:lastAddr, breakdown:lastBreakdown}, null, 2), 'application/json');
+    const dr = $('daysRange'); if (dr) dr.onchange = () => { activityDays = Number(dr.value); $('go').click(); };
   } catch (e) {
     $('msg').innerHTML = '<span class="warn">Could not read that right now. Check the address and network, then try again.</span>';
   }

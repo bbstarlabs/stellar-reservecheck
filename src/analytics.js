@@ -96,3 +96,11 @@ export function describeOperation(op = {}) {
     default: return (op.type || 'unknown').replaceAll('_', ' ');
   }
 }
+
+export function filterOperationsByDays(operations = [], days = 14, now = new Date()) {
+  const cutoff = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - (days - 1) * 86400000;
+  return operations.filter(op => {
+    const t = Date.parse(op.created_at || '');
+    return Number.isFinite(t) && t >= cutoff;
+  });
+}

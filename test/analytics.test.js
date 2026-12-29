@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
-         trustlineRows, operationsToCsv, describeOperation } from '../src/analytics.js';
+         trustlineRows, operationsToCsv, filterOperationsByDays, describeOperation } from '../src/analytics.js';
 
 const ME = 'G' + 'A'.repeat(55);
 const OTHER = 'G' + 'B'.repeat(55);
@@ -45,4 +45,16 @@ test('describe operations in plain English', () => {
   assert.equal(describeOperation(ops[0]), 'Payment of 10 XLM');
   assert.equal(describeOperation(ops[2]), 'Trustline added/updated: USDC');
   assert.equal(describeOperation({ type:'invoke_host_function' }), 'Soroban contract call');
+});
+
+test('filterOperationsByDays keeps records within selected UTC day window', () => {
+  const now = new Date('2026-12-28T12:00:00Z');
+  const sample = [
+    { created_at: '2026-12-28T01:00:00Z' },
+    { created_at: '2026-12-22T00:00:00Z' },
+    { created_at: '2026-12-21T23:59:59Z' },
+  ];
+  assert.equal(filterOperationsByDays(sample, 7, now).length, 2);
+  assert.equal(filterOperationsByDays(sample, 14, now).length, 3);
+  assert.equal(operationsByDay(sample, 7, now).reduce((s, b) => s + b.count, 0), 2);
 });
