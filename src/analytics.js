@@ -68,15 +68,41 @@ export function trustlineRows(balances = []) {
     .sort((a, b) => b.balance - a.balance);
 }
 
-export function operationsToCsv(operations = []) {
-  const header = 'created_at,type,source_account,from,to,amount,asset,transaction_hash';
+function toCsv(header, rows) {
   const esc = v => `"${String(v ?? '').replaceAll('"', '""')}"`;
-  const rows = operations.map(op => [
-    op.created_at, op.type, op.source_account, op.from || op.funder || '',
-    op.to || op.account || '', op.amount || op.starting_balance || '',
-    op.asset_code || (op.asset_type === 'native' ? 'XLM' : ''), op.transaction_hash || '',
-  ].map(esc).join(','));
-  return [header, ...rows].join('\n');
+  const lines = rows.map(r => r.map(esc).join(','));
+  return [header.join(','), ...lines].join('\n');
+}
+
+export function operationsToCsv(operations = []) {
+  return toCsv(
+    ['created_at', 'type', 'source_account', 'from', 'to', 'amount', 'asset', 'transaction_hash'],
+    operations.map(op => [
+      op.created_at, op.type, op.source_account, op.from || op.funder || '',
+      op.to || op.account || '', op.amount || op.starting_balance || '',
+      op.asset_code || (op.asset_type === 'native' ? 'XLM' : ''), op.transaction_hash || '',
+    ]),
+  );
+}
+
+export function trustlinesToCsv(balances = []) {
+  return toCsv(
+    ['asset', 'issuer', 'balance', 'limit', 'buying_liabilities', 'selling_liabilities', 'authorized'],
+    trustlineRows(balances).map(t => [
+      t.asset, t.issuer, t.balance, t.limit === null ? '' : t.limit,
+      t.buyingLiabilities, t.sellingLiabilities, t.authorized,
+    ]),
+  );
+}
+
+export function signersToCsv(signers = [], thresholds = {}) {
+  return toCsv(
+    ['signer', 'type', 'weight', 'low_threshold', 'med_threshold', 'high_threshold'],
+    signers.map(sig => [
+      sig.key || '', sig.type || '', sig.weight ?? '',
+      thresholds.low_threshold ?? '', thresholds.med_threshold ?? '', thresholds.high_threshold ?? '',
+    ]),
+  );
 }
 
 export function describeOperation(op = {}) {

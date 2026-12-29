@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
-         trustlineRows, operationsToCsv, describeOperation } from '../src/analytics.js';
+         trustlineRows, operationsToCsv, trustlinesToCsv, signersToCsv, describeOperation } from '../src/analytics.js';
 
 const ME = 'G' + 'A'.repeat(55);
 const OTHER = 'G' + 'B'.repeat(55);
@@ -45,4 +45,36 @@ test('describe operations in plain English', () => {
   assert.equal(describeOperation(ops[0]), 'Payment of 10 XLM');
   assert.equal(describeOperation(ops[2]), 'Trustline added/updated: USDC');
   assert.equal(describeOperation({ type:'invoke_host_function' }), 'Soroban contract call');
+});
+
+test('trustlinesToCsv exports headers, escapes values, and omits native XLM', () => {
+  const csv = trustlinesToCsv([
+    { asset_type: 'native', balance: '100' },
+    {
+      asset_type: 'credit_alphanum4',
+      asset_code: 'US"DC,1',
+      asset_issuer: OTHER,
+      balance: '42.5',
+      limit: '1000',
+      buying_liabilities: '1',
+      selling_liabilities: '2',
+      is_authorized: false,
+    },
+  ]);
+  const lines = csv.split('\n');
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], 'asset,issuer,balance,limit,buying_liabilities,selling_liabilities,authorized');
+  assert.ok(lines[1].startsWith('"US""DC,1"'));
+  assert.ok(lines[1].endsWith(',"false"'));
+});
+
+test('signersToCsv exports signer rows with thresholds', () => {
+  const csv = signersToCsv(
+    [{ key: ME, type: 'ed25519_public_key', weight: 2 }],
+    { low_threshold: 1, med_threshold: 2, high_threshold: 3 },
+  );
+  const lines = csv.split('\n');
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], 'signer,type,weight,low_threshold,med_threshold,high_threshold');
+  assert.equal(lines[1], `"${ME}","ed25519_public_key","2","1","2","3"`);
 });

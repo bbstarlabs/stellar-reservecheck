@@ -62,7 +62,7 @@
 <script type="module">
 import { reserveBreakdown, looksLikeAccountAddress, looksLikeContractId } from './src/reserve.js';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
-         trustlineRows, operationsToCsv, describeOperation } from './src/analytics.js';
+         trustlineRows, operationsToCsv, trustlinesToCsv, signersToCsv, describeOperation } from './src/analytics.js';
 
 const $ = id => document.getElementById(id);
 const NETS = {
@@ -72,7 +72,7 @@ const NETS = {
 const COLORS = ['#ffd166','#3ddc97','#6ea8ff','#ff7b7b','#c792ea','#4dd0e1','#ffb74d','#aed581'];
 const fmt = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:7});
 const short = a => a ? a.slice(0,6)+'…'+a.slice(-4) : '—';
-let lastOps = [], lastBreakdown = null, lastAddr = '';
+let lastOps = [], lastBreakdown = null, lastAcct = null, lastAddr = '';
 
 function download(name, text, type='text/plain') {
   const a = document.createElement('a');
@@ -148,6 +148,8 @@ function accountHtml(addr, { acct, ops, breakdown:b }) {
   : 'No — the authorization flags can still be changed'}</p>
   <div class="row">
     <button class="ghost" id="csvBtn">Export operations CSV</button>
+    <button class="ghost" id="trustlinesCsvBtn">Export trustlines CSV</button>
+    <button class="ghost" id="signersCsvBtn">Export signers CSV</button>
     <button class="ghost" id="jsonBtn">Export breakdown JSON</button>
   </div></div>
 
@@ -276,7 +278,7 @@ $('go').onclick = async () => {
     $('msg').textContent = 'Reading public ledger data…';
     const data = await fetchAccount(net.horizon, addr);
     if (!data) { $('msg').textContent = 'Account not found on this network. It may not be funded yet, or try the other network.'; return; }
-    lastOps = data.ops; lastBreakdown = data.breakdown; lastAddr = addr;
+    lastOps = data.ops; lastBreakdown = data.breakdown; lastAcct = data.acct; lastAddr = addr;
     let html = accountHtml(addr, data);
     if (addr2 && looksLikeAccountAddress(addr2)) {
       const data2 = await fetchAccount(net.horizon, addr2);
@@ -295,6 +297,9 @@ $('go').onclick = async () => {
     $('msg').textContent = '';
     const csvBtn = $('csvBtn'), jsonBtn = $('jsonBtn');
     if (csvBtn) csvBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-operations.csv`, operationsToCsv(lastOps), 'text/csv');
+    const tlBtn = $('trustlinesCsvBtn'), sigBtn = $('signersCsvBtn');
+    if (tlBtn) tlBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-trustlines.csv`, trustlinesToCsv(lastAcct?.balances), 'text/csv');
+    if (sigBtn) sigBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-signers.csv`, signersToCsv(lastAcct?.signers, lastAcct?.thresholds), 'text/csv');
     if (jsonBtn) jsonBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-breakdown.json`, JSON.stringify({account:lastAddr, breakdown:lastBreakdown}, null, 2), 'application/json');
   } catch (e) {
     $('msg').innerHTML = '<span class="warn">Could not read that right now. Check the address and network, then try again.</span>';
