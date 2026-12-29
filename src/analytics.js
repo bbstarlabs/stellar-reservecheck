@@ -96,3 +96,34 @@ export function describeOperation(op = {}) {
     default: return (op.type || 'unknown').replaceAll('_', ' ');
   }
 }
+
+export function balanceHistorySeries(operations = [], currentBalance, accountId) {
+  const cur = parseFloat(currentBalance);
+  if (!Number.isFinite(cur)) return [];
+  const chronological = [...operations].sort((a, b) =>
+    String(a.created_at || '').localeCompare(String(b.created_at || '')),
+  );
+  // Walk backwards from current balance across native payment / create_account records.
+  let bal = cur;
+  const r7 = v => Math.round(v * 1e7) / 1e7;
+  const points = [];
+  for (let i = chronological.length - 1; i >= 0; i--) {
+    const op = chronological[i];
+    if (!PAYMENT_TYPES.has(op.type)) continue;
+    const isNative = op.type === 'create_account' || op.asset_type === 'native' ||
+      op.source_asset_type === 'native' || op.destination_asset_type === 'native';
+    if (!isNative) continue;
+    const amount = parseFloat(op.amount || op.starting_balance || '0');
+    if (!Number.isFinite(amount)) continue;
+    const from = op.from || op.funder || op.source_account;
+    const to = op.to || op.account;
+    if (!from || !to || from === to) continue;
+    let delta = 0;
+    if (to === accountId && from !== accountId) delta = amount;
+    else if (from === accountId && to !== accountId) delta = -amount;
+    else continue;
+    points.push({ date: String(op.created_at || '').slice(0, 10), balance: r7(bal), delta: r7(delta) });
+    bal = Math.max(0, r7(bal - delta));
+  }
+  return points.reverse();
+}

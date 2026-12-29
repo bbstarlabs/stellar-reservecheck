@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
-         trustlineRows, operationsToCsv, describeOperation } from '../src/analytics.js';
+         trustlineRows, operationsToCsv, balanceHistorySeries, describeOperation } from '../src/analytics.js';
 
 const ME = 'G' + 'A'.repeat(55);
 const OTHER = 'G' + 'B'.repeat(55);
@@ -45,4 +45,14 @@ test('describe operations in plain English', () => {
   assert.equal(describeOperation(ops[0]), 'Payment of 10 XLM');
   assert.equal(describeOperation(ops[2]), 'Trustline added/updated: USDC');
   assert.equal(describeOperation({ type:'invoke_host_function' }), 'Soroban contract call');
+});
+
+test('balanceHistorySeries reconstructs approximate native XLM balance backwards from current balance', () => {
+  const sample = [
+    { type: 'create_account', funder: OTHER, account: ME, starting_balance: '100', asset_type: 'native', created_at: '2026-12-26T00:00:00Z' },
+    { type: 'payment', from: ME, to: OTHER, amount: '30', asset_type: 'native', created_at: '2026-12-27T00:00:00Z' },
+    { type: 'payment', from: OTHER, to: ME, amount: '15', asset_type: 'native', created_at: '2026-12-28T00:00:00Z' },
+  ];
+  const series = balanceHistorySeries(sample, 85, ME);
+  assert.deepEqual(series.map(p => p.balance), [100, 70, 85]);
 });
