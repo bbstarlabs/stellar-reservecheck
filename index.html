@@ -62,7 +62,7 @@
 <script type="module">
 import { reserveBreakdown, looksLikeAccountAddress, looksLikeContractId } from './src/reserve.js';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
-         trustlineRows, operationsToCsv, describeOperation } from './src/analytics.js';
+         trustlineRows, operationsToCsv, balanceHistorySeries, describeOperation } from './src/analytics.js';
 
 const $ = id => document.getElementById(id);
 const NETS = {
@@ -106,6 +106,8 @@ function accountHtml(addr, { acct, ops, breakdown:b }) {
   const pay = nativePaymentsSummary(ops, addr);
   const types = operationTypeCounts(ops);
   const days = operationsByDay(ops, 14);
+  const hist = balanceHistorySeries(ops, b.balance, addr);
+  const maxHist = Math.max(1, ...hist.map(h => h.balance));
   const maxDay = Math.max(1, ...days.map(d=>d.count));
   const trusts = trustlineRows(acct.balances);
   const totalTypes = Math.max(1, types.reduce((s,t)=>s+t.count,0));
@@ -161,6 +163,12 @@ function accountHtml(addr, { acct, ops, breakdown:b }) {
         <div class="legend">${types.slice(0,8).map((t,i)=>`<span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>${t.type.replaceAll('_',' ')} — ${t.count}<br>`).join('') || 'No operations found.'}</div>
       </div>
     </div>
+  </div>
+
+  <div class="card">
+    <h2>Approximate native XLM balance history</h2>
+    <div class="bars">${hist.slice(-14).map(h=>`<div class="barwrap"><div class="note">${Math.round(h.balance)}</div><div class="bar" style="height:${Math.max(3,h.balance/maxHist*100)}%"></div><div class="barlabel">${h.date.slice(5)}</div></div>`).join('') || '<div class="note">No native XLM payment operations in the last ' + ops.length + ' operations.</div>'}</div>
+    <p class="note">Approximate: reconstructed backwards from current balance using the last ${ops.length} operations (excludes transaction fees, offers, and older history).</p>
   </div>
 
   <div class="card"><h2>Trustlines (${trusts.length})</h2><div class="scroll"><table>
