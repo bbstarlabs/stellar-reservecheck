@@ -96,3 +96,39 @@ export function describeOperation(op = {}) {
     default: return (op.type || 'unknown').replaceAll('_', ' ');
   }
 }
+
+export function counterpartyRanking(operations = [], accountId, sortBy = 'count') {
+  const map = new Map();
+  for (const op of operations) {
+    if (!PAYMENT_TYPES.has(op.type)) continue;
+    const isNative = op.type === 'create_account' || op.asset_type === 'native' ||
+      op.source_asset_type === 'native' || op.destination_asset_type === 'native';
+    if (!isNative) continue;
+    const amount = parseFloat(op.amount || op.starting_balance || '0');
+    if (!Number.isFinite(amount)) continue;
+    const from = op.from || op.funder || op.source_account;
+    const to = op.to || op.account;
+    if (!from || !to || from === to) continue;
+    let peer = null, inAmt = 0, outAmt = 0;
+    if (to === accountId && from !== accountId) { peer = from; inAmt = amount; }
+    else if (from === accountId && to !== accountId) { peer = to; outAmt = amount; }
+    else continue;
+    const cur = map.get(peer) || { address: peer, count: 0, inCount: 0, outCount: 0, volumeIn: 0, volumeOut: 0 };
+    cur.count += 1;
+    if (inAmt > 0) { cur.inCount += 1; cur.volumeIn += inAmt; }
+    if (outAmt > 0) { cur.outCount += 1; cur.volumeOut += outAmt; }
+    map.set(peer, cur);
+  }
+  const r7 = v => Math.round(v * 1e7) / 1e7;
+  const list = [...map.values()].map(c => ({
+    ...c,
+    volumeIn: r7(c.volumeIn),
+    volumeOut: r7(c.volumeOut),
+    totalVolume: r7(c.volumeIn + c.volumeOut),
+  }));
+  if (sortBy === 'volumeIn') list.sort((a, b) => b.volumeIn - a.volumeIn || b.count - a.count);
+  else if (sortBy === 'volumeOut') list.sort((a, b) => b.volumeOut - a.volumeOut || b.count - a.count);
+  else if (sortBy === 'totalVolume') list.sort((a, b) => b.totalVolume - a.totalVolume || b.count - a.count);
+  else list.sort((a, b) => b.count - a.count || b.totalVolume - a.totalVolume);
+  return list;
+}

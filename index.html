@@ -62,7 +62,7 @@
 <script type="module">
 import { reserveBreakdown, looksLikeAccountAddress, looksLikeContractId } from './src/reserve.js';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
-         trustlineRows, operationsToCsv, describeOperation } from './src/analytics.js';
+         trustlineRows, operationsToCsv, counterpartyRanking, describeOperation } from './src/analytics.js';
 
 const $ = id => document.getElementById(id);
 const NETS = {
@@ -72,7 +72,7 @@ const NETS = {
 const COLORS = ['#ffd166','#3ddc97','#6ea8ff','#ff7b7b','#c792ea','#4dd0e1','#ffb74d','#aed581'];
 const fmt = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:7});
 const short = a => a ? a.slice(0,6)+'…'+a.slice(-4) : '—';
-let lastOps = [], lastBreakdown = null, lastAddr = '';
+let lastOps = [], lastBreakdown = null, lastAddr = '', peerSort = 'count';
 
 function download(name, text, type='text/plain') {
   const a = document.createElement('a');
@@ -105,6 +105,7 @@ async function fetchAccount(horizon, addr) {
 function accountHtml(addr, { acct, ops, breakdown:b }) {
   const pay = nativePaymentsSummary(ops, addr);
   const types = operationTypeCounts(ops);
+  const peers = counterpartyRanking(ops, addr, peerSort);
   const days = operationsByDay(ops, 14);
   const maxDay = Math.max(1, ...days.map(d=>d.count));
   const trusts = trustlineRows(acct.balances);
@@ -173,6 +174,22 @@ function accountHtml(addr, { acct, ops, breakdown:b }) {
     ${acct.signers.map(s=>`<tr><td><code>${short(s.key)}</code> (${s.type})</td><td>${s.weight}</td></tr>`).join('')}
   </table></div>
   <p class="note">Thresholds — low ${acct.thresholds.low_threshold}, medium ${acct.thresholds.med_threshold}, high ${acct.thresholds.high_threshold}. Each extra signer is a subentry costing one base reserve.</p></div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Top counterparties (last ${ops.length} ops)</h2>
+      <select id="peerSortSel" style="padding:6px 10px">
+        <option value="count" ${peerSort==='count'?'selected':''}>Sort by count</option>
+        <option value="totalVolume" ${peerSort==='totalVolume'?'selected':''}>Sort by total XLM</option>
+        <option value="volumeIn" ${peerSort==='volumeIn'?'selected':''}>Sort by XLM in</option>
+        <option value="volumeOut" ${peerSort==='volumeOut'?'selected':''}>Sort by XLM out</option>
+      </select>
+    </div>
+    <div class="scroll"><table>
+      <tr><th>Counterparty</th><th>Payments</th><th>XLM in</th><th>XLM out</th></tr>
+      ${peers.slice(0,10).map(p=>`<tr><td><code>${short(p.address)}</code></td><td>${p.count}</td><td>${fmt(p.volumeIn)}</td><td>${fmt(p.volumeOut)}</td></tr>`).join('') || '<tr><td colspan="4">No native XLM counterparties found.</td></tr>'}
+    </table></div>
+  </div>
 
   <div class="card"><h2>Recent operations</h2><div class="scroll"><table>
     <tr><th>When (UTC)</th><th>What happened</th><th>Tx</th></tr>
@@ -296,6 +313,7 @@ $('go').onclick = async () => {
     const csvBtn = $('csvBtn'), jsonBtn = $('jsonBtn');
     if (csvBtn) csvBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-operations.csv`, operationsToCsv(lastOps), 'text/csv');
     if (jsonBtn) jsonBtn.onclick = () => download(`reservecheck-${short(lastAddr)}-breakdown.json`, JSON.stringify({account:lastAddr, breakdown:lastBreakdown}, null, 2), 'application/json');
+    const ps = $('peerSortSel'); if (ps) ps.onchange = () => { peerSort = ps.value; $('go').click(); };
   } catch (e) {
     $('msg').innerHTML = '<span class="warn">Could not read that right now. Check the address and network, then try again.</span>';
   }

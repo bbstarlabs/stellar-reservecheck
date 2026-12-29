@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { operationTypeCounts, operationsByDay, nativePaymentsSummary,
-         trustlineRows, operationsToCsv, describeOperation } from '../src/analytics.js';
+         trustlineRows, operationsToCsv, counterpartyRanking, describeOperation } from '../src/analytics.js';
 
 const ME = 'G' + 'A'.repeat(55);
 const OTHER = 'G' + 'B'.repeat(55);
@@ -45,4 +45,21 @@ test('describe operations in plain English', () => {
   assert.equal(describeOperation(ops[0]), 'Payment of 10 XLM');
   assert.equal(describeOperation(ops[2]), 'Trustline added/updated: USDC');
   assert.equal(describeOperation({ type:'invoke_host_function' }), 'Soroban contract call');
+});
+
+test('counterpartyRanking ranks peers by count and volume and excludes self-payments', () => {
+  const sample = [
+    { type: 'payment', from: OTHER, to: ME, amount: '25', asset_type: 'native' },
+    { type: 'payment', from: ME, to: OTHER, amount: '5', asset_type: 'native' },
+    { type: 'payment', from: ME, to: ME, amount: '999', asset_type: 'native' },
+    { type: 'payment', from: 'G' + 'C'.repeat(55), to: ME, amount: '50', asset_type: 'native' },
+  ];
+  const byCount = counterpartyRanking(sample, ME, 'count');
+  assert.equal(byCount.length, 2);
+  assert.equal(byCount[0].address, OTHER);
+  assert.equal(byCount[0].count, 2);
+  assert.equal(byCount[0].volumeIn, 25);
+  assert.equal(byCount[0].volumeOut, 5);
+  const byVol = counterpartyRanking(sample, ME, 'volumeIn');
+  assert.equal(byVol[0].address, 'G' + 'C'.repeat(55));
 });
