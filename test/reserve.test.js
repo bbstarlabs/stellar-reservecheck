@@ -33,9 +33,21 @@ test('custom base reserve is honoured (validator vote can change it)', () => {
   assert.equal(minimumBalance({ subentries: 2, baseReserve: 1 }), 4);
 });
 
-test('address shape checks', () => {
-  assert.equal(looksLikeAccountAddress('G' + 'A'.repeat(55)), true);
-  assert.equal(looksLikeAccountAddress('S' + 'A'.repeat(55)), false);
-  assert.equal(looksLikeContractId('C' + 'A'.repeat(55)), true);
-  assert.equal(looksLikeContractId('G' + 'A'.repeat(55)), false);
+test('StrKey checksum validation for G and C addresses', () => {
+  const validG = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7';
+  const badChecksumG = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWNA';
+  const validC = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
+  const badChecksumC = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC5';
+  const muxedM = 'MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4232';
+
+  assert.equal(looksLikeAccountAddress(validG), true);
+  assert.equal(looksLikeAccountAddress(badChecksumG), false);
+  assert.equal(looksLikeAccountAddress('S' + validG.slice(1)), false);
+  assert.equal(looksLikeAccountAddress(validC), false);
+  assert.equal(looksLikeAccountAddress(muxedM), false);
+
+  assert.equal(looksLikeContractId(validC), true);
+  assert.equal(looksLikeContractId(badChecksumC), false);
+  assert.equal(looksLikeContractId(validG), false);
+  assert.equal(looksLikeContractId(muxedM), false);
 });

@@ -45,11 +45,53 @@ export function round7(value) {
   return Math.round(value * 1e7) / 1e7;
 }
 
-/** Basic shape check only — full StrKey checksum validation is a roadmap issue. */
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function crc16XModem(bytes) {
+  let crc = 0x0000;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] << 8;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+    }
+  }
+  return crc;
+}
+
+function decodeBase32(str) {
+  const out = new Uint8Array(Math.floor((str.length * 5) / 8));
+  let buffer = 0;
+  let bits = 0;
+  let idx = 0;
+  for (let i = 0; i < str.length; i++) {
+    const val = BASE32_ALPHABET.indexOf(str[i]);
+    if (val === -1) return null;
+    buffer = (buffer << 5) | val;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out[idx++] = (buffer >>> bits) & 0xff;
+    }
+  }
+  return out;
+}
+
+function isValidStrKey(value, expectedVersion) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (trimmed.length !== 56) return false;
+  const decoded = decodeBase32(trimmed);
+  if (!decoded || decoded.length !== 35) return false;
+  if (decoded[0] !== expectedVersion) return false;
+  const expectedCrc = crc16XModem(decoded.subarray(0, 33));
+  const actualCrc = decoded[33] | (decoded[34] << 8);
+  return expectedCrc === actualCrc;
+}
+
 export function looksLikeAccountAddress(value) {
-  return typeof value === 'string' && /^G[A-Z2-7]{55}$/.test(value.trim());
+  return isValidStrKey(value, 6 << 3);
 }
 
 export function looksLikeContractId(value) {
-  return typeof value === 'string' && /^C[A-Z2-7]{55}$/.test(value.trim());
+  return isValidStrKey(value, 2 << 3);
 }
